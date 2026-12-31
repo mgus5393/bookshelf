@@ -103,7 +103,7 @@ form.addEventListener('submit', async event => {
   if (editId) body.version = currentBook.version;
   message($('#saveMessage'), 'Saving to your bookshelf…');
   try {
-    const { book } = await api(endpoint, { method: editId ? 'PUT' : 'POST', body });
+    const { book, milestone } = await api(endpoint, { method: editId ? 'PUT' : 'POST', body });
     dirty = false;
     message($('#saveMessage'), editId ? 'Changes saved. ' : waiting ? 'Added to your wait list. ' : 'Added to your bookshelf. ', 'success');
     $('#saveMessage').append(el('a', { href: waiting ? 'waitlist.html' : detailURL(book), text: waiting ? 'View wait list →' : 'View your book →' }));
@@ -111,6 +111,7 @@ form.addEventListener('submit', async event => {
     else {
       form.reset(); fill(initialFields()); saveId = crypto.randomUUID();
       $('#searchResults').replaceChildren(); $('#searchStatus').textContent = ''; $('#searchInput').value = '';
+      if (milestone) celebrate(book);
     }
   } catch (error) {
     message($('#saveMessage'), `${error.message} Your details have been kept in this tab.`, 'error');
@@ -119,3 +120,37 @@ form.addEventListener('submit', async event => {
 });
 window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
 start();
+
+function celebrate(book) {
+  const close = el('button', { type: 'button', text: 'Back to my shelf' });
+  const dialog = el('dialog', { className: 'jubilee', 'aria-labelledby': 'milestoneTitle' },
+    el('p', { className: 'eyebrow', text: '✦   Rebecca’s Bookshelf   ✦' }),
+    el('h2', { id: 'milestoneTitle', text: '50 books!' }),
+    el('p', { className: 'cheer', text: 'You did it, Rebecca!' }),
+    el('p', { className: 'finish', text: '“' + book.title + '” was your 50th read of ' + book.year_read + '.' }),
+    close);
+  close.onclick = () => { dialog.close(); location.href = 'index.html'; };
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !dialog.animate) return;
+  dialog.animate([{ opacity: 0, transform: 'scale(.75)' }, { opacity: 1, transform: 'scale(1.04)' },
+    { transform: 'scale(1)' }], { duration: 520, easing: 'ease-out' });
+  const colors = ['#ffcc57', '#ff8679', '#94e9cf', '#fff3cc', '#c6adff'];
+  for (let i = 0; i < 180; i++) {
+    const piece = el('i', { 'aria-hidden': 'true' });
+    dialog.append(piece);
+    const side = i % 2 ? 1 : -1;
+    const x = side * (55 - Math.random() * 90);
+    const frame = (left, top, angle) => ({
+      transform: `translate(${left}vw, ${top}vh) rotate(${angle}deg) rotateY(${angle / 2}deg)`,
+      backgroundColor: colors[i % colors.length]
+    });
+    piece.animate([
+      { ...frame(side * 55, 36, 0), easing: 'ease-out' },
+      { ...frame(x, -60 + Math.random() * 46, 360), offset: .32, easing: 'ease-in' },
+      frame(x - side * 18, 72, 1200)
+    ], { duration: 2400 + Math.random() * 1800, delay: Math.floor(i / 60) * 850 + Math.random() * 400 })
+      .onfinish = () => piece.remove();
+  }
+}

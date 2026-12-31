@@ -24,6 +24,19 @@ function fixture() {
   return { store, handler: createBooksHandler({ store, seed, password }) };
 }
 const book = (id = 'new-book') => ({ _id: id, title: 'A New Book', author: 'An Author', year_read: '2026' });
+test('only the winning 50th 2026 addition celebrates, even with simultaneous saves and retries', async () => {
+  const initial = Array.from({ length: 49 }, (_, n) => ({ ...book(String(n)), title: String(n), order: n+1 }));
+  const make = storageKey => createBooksHandler({ store: fixture().store, seed: initial, password, storageKey });
+  const post = async (handler, fields) => (await handler(request('/api/books', 'POST', fields, cookie))).json();
+  assert.ok(!(await post(make('waitlist'), book())).milestone);
+  const handler = make('collection');
+  assert.ok(!(await post(handler, { ...book('past'), year_read: '2025' })).milestone);
+  const results = await Promise.all(['a','b'].map(title => post(handler, { ...book(title), title })));
+  assert.deepEqual(results.map(r => r.milestone).sort(), [false, true]);
+  const winner = results.find(r => r.milestone).book;
+  assert.ok(!(await post(handler, winner)).milestone);
+  assert.ok(!(await (await handler(request('/api/books', 'PUT', winner, cookie))).json()).milestone);
+});
 
 test('wait list stays separate, requires editing access, persists, and supports removal', async () => {
   const records = new Map(); let version = 0;

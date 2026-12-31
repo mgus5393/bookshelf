@@ -150,7 +150,14 @@ export function createBooksHandler({ store, seed, password, storageKey = 'collec
         }
       }
       const result = await store.setJSON(storageKey, books, record ? { onlyIfMatch: record.etag } : { onlyIfNew: true });
-      if (result.modified) return json(saved ? { book: saved } : { deleted: true }, method === 'POST' ? 201 : 200);
+      if (!result.modified) continue;
+      if (method === 'POST') {
+        // Count the snapshot that won the conditional write, even with concurrent saves.
+        const milestone = storageKey === 'collection' && saved.year_read === '2026' &&
+          books.filter(b => b.year_read === saved.year_read).length === 50;
+        return json({ book: saved, milestone }, 201);
+      }
+      return json(saved ? { book: saved } : { deleted: true });
     }
     throw new HttpError(409, 'Someone else is saving right now. Please try again.');
   });

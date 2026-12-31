@@ -122,35 +122,119 @@ window.addEventListener('beforeunload', event => { if (dirty) { event.preventDef
 start();
 
 function celebrate(book) {
-  const close = el('button', { type: 'button', text: 'Back to my shelf' });
-  const dialog = el('dialog', { className: 'jubilee', 'aria-labelledby': 'milestoneTitle' },
-    el('p', { className: 'eyebrow', text: '✦   Rebecca’s Bookshelf   ✦' }),
-    el('h2', { id: 'milestoneTitle', text: '50 books!' }),
-    el('p', { className: 'cheer', text: 'You did it, Rebecca!' }),
-    el('p', { className: 'finish', text: '“' + book.title + '” was your 50th read of ' + book.year_read + '.' }),
-    close);
-  close.onclick = () => { dialog.close(); location.href = 'index.html'; };
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  const dialog = el('dialog',{className:'party','aria-labelledby':'milestoneTitle'});
+  const canvas = el('canvas',{'aria-hidden':'true'});
+  const line = el('p',{className:'punch'});
+  const bar = el('div',{className:'timer'});
+  const close = el('button',{text:'Back to my shelf'});
+  const skip = el('button',{text:'Skip to finale',className:'text-button'});
+  const card = el('section',{className:'jubilee'},
+    el('p',{className:'eyebrow',text:'✦   Rebecca’s Bookshelf   ✦'}),
+    el('h2',{id:'milestoneTitle',text:'50 books!'}),
+    el('p',{className:'cheer',text:'You did it, Rebecca!'}),
+    el('p',{className:'finish',text:'“'+book.title+'” was your 50th read of '+book.year_read+'.'}),
+    line,close,skip,bar);
+  dialog.append(canvas,card);
   document.body.append(dialog);
   dialog.showModal();
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !dialog.animate) return;
-  dialog.animate([{ opacity: 0, transform: 'scale(.75)' }, { opacity: 1, transform: 'scale(1.04)' },
-    { transform: 'scale(1)' }], { duration: 520, easing: 'ease-out' });
-  const colors = ['#ffcc57', '#ff8679', '#94e9cf', '#fff3cc', '#c6adff'];
-  for (let i = 0; i < 180; i++) {
-    const piece = el('i', { 'aria-hidden': 'true' });
-    dialog.append(piece);
-    const side = i % 2 ? 1 : -1;
-    const x = side * (55 - Math.random() * 90);
-    const frame = (left, top, angle) => ({
-      transform: `translate(${left}vw, ${top}vh) rotate(${angle}deg) rotateY(${angle / 2}deg)`,
-      backgroundColor: colors[i % colors.length]
-    });
-    piece.animate([
-      { ...frame(side * 55, 36, 0), easing: 'ease-out' },
-      { ...frame(x, -60 + Math.random() * 46, 360), offset: .32, easing: 'ease-in' },
-      frame(x - side * 18, 72, 1200)
-    ], { duration: 2400 + Math.random() * 1800, delay: Math.floor(i / 60) * 850 + Math.random() * 400 })
-      .onfinish = () => piece.remove();
+  close.onclick=()=>{ dialog.close(); location.href='index.html'; };
+  let raf, start=performance.now(), last=start, phase=-1, nextBurst=0, nextBook=0, nextRain=0;
+  const ctx=canvas.getContext('2d'), rand=Math.random, tau=Math.PI*2;
+  const colors=['#ffce58','#ff7875','#70f3cc','#fff1ac','#ce9cff','#fc87bd','#79cfff'];
+  const pick=()=>colors[Math.floor(rand()*colors.length)];
+  let w,h,particles=[];
+  function resize(){
+    w=innerWidth; h=innerHeight;
+    const ratio=Math.min(devicePixelRatio,2);
+    canvas.width=w*ratio;canvas.height=h*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);
   }
+  resize();window.addEventListener('resize',resize);
+  dialog.onclose=()=>{cancelAnimationFrame(raf);window.removeEventListener('resize',resize);dialog.remove()};
+  const lines=['The crowd goes wild!','Somewhere, a librarian is cheering.','Just one more chapter, right?','That’s a whole lot of bookmarks.','We’re still celebrating.','Even the books are dancing.','No, the confetti isn’t done yet.','One more round for Rebecca!','FIFTY. WHOLE. BOOKS.','Take a bow, Rebecca!'];
+  function finish(){
+    line.textContent='Now, about book 51…';
+    skip.hidden=false; skip.textContent='Replay celebration';
+    skip.onclick=()=>{dialog.close();celebrate(book)};
+    bar.hidden=true;
+    ctx?.clearRect(0,0,w,h);
+  }
+  if(!ctx || matchMedia('(prefers-reduced-motion: reduce)').matches){finish();skip.hidden=true;return}
+  skip.onclick=()=>{if(phase<9) start=performance.now()-54000};
+  function emit(type,x,y,vx,vy,life,size,color=pick()){
+    particles.push({type,x,y,vx,vy,life,size,color,age:0,angle:rand()*tau,spin:rand()*8-4});
+  }
+  function firework(x,y){
+    const color=pick(), speed=Math.min(w,h)*(.14+rand()*.18);
+    for(let i=0;i<90;i++){
+      const a=tau*i/90, v=speed*(i%3?1:.58)*(.85+rand()*.25);
+      emit('spark',x,y,Math.cos(a)*v,Math.sin(a)*v,1+rand()*.7,1+rand()*2,i%4?color:'#fff9dc');
+    }
+  }
+  function cannon(){
+    for(const side of [-1,1])for(let i=0;i<80;i++)
+      emit('paper',side===1?0:w,h*.94,side*w*(.04+rand()*.44),-h*(.64+rand()*.57),5,5+rand()*8);
+  }
+  function draw(p,dt){
+    p.age+=dt;
+    const spark=p.type==='spark', paper=p.type==='paper';
+    if(spark){p.vx*=Math.exp(-1.5*dt);p.vy+=dt*(85-p.vy*1.5)}
+    if(paper){p.vy=Math.min(p.vy+h*.48*dt,h*.25);p.vx*=Math.exp(-dt*.85)}
+    p.x+=(p.vx+(spark?0:Math.sin(p.age*3+p.angle)*35))*dt;
+    p.y+=p.vy*dt;
+    ctx.save();ctx.translate(p.x,p.y);
+    ctx.globalAlpha=Math.min(1,(p.life-p.age)*2);
+    ctx.fillStyle=ctx.strokeStyle=p.color;
+    const s=p.size;
+    if(spark){
+      ctx.globalCompositeOperation='lighter';ctx.lineWidth=s;ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-p.vx*.083,-p.vy*.083);ctx.stroke();
+      ctx.fillStyle='white';ctx.fillRect(-1,-1,2,2);
+    }else if(paper){
+      ctx.rotate(p.angle+p.age*p.spin);ctx.scale(Math.cos(p.age*6+p.angle),1);
+      ctx.fillRect(-s/2,-s*.8,s,s*1.6);
+    }else if(p.type==='balloon'){
+      ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,s);ctx.bezierCurveTo(-20,s*2,20,s*3,0,s*4);ctx.stroke();
+      ctx.beginPath();ctx.ellipse(0,0,s*.8,s,0,0,tau);ctx.fill();
+      ctx.fillStyle='#ffffff99';ctx.beginPath();ctx.ellipse(-s*.35,-s*.4,s*.1,s*.24,.5,0,tau);ctx.fill();
+    }else{
+      ctx.rotate(Math.sin(p.age*2+p.angle)*.45);
+      ctx.fillRect(-s,-s*.6,s*2,s*1.33);
+      for(const dir of [-1,1]){
+        ctx.scale(dir,1);ctx.fillStyle=dir===1?'#fffbe3':'#f5e2b9';
+        ctx.beginPath();ctx.moveTo(0,s*.63);ctx.lineTo(0,-s*.53);ctx.quadraticCurveTo(s*.36,-s*.8,s*.91,-s*.72);ctx.lineTo(s*.91,s*.48);ctx.quadraticCurveTo(s*.38,s*.39,0,s*.63);ctx.fill();
+        ctx.fillStyle='#90774788';for(let j=0;j<4;j++)ctx.fillRect(s*.17,s*(-.38+j*.18),s*.58,1);
+      }
+    }
+    ctx.restore();
+  }
+  function frame(now){
+    const t=(now-start)/1000, dt=Math.min(.05,(now-last)/1000);last=now;
+    if(t>=60){finish();return}
+    const n=Math.floor(t/6);
+    if(n!==phase){
+      phase=n;line.textContent=lines[n];cannon();
+      card.animate([{transform:'scale(.91) rotate(-2deg)'},{transform:'scale(1.035) rotate(1deg)'},{transform:'none'}],{duration:580,easing:'ease-out'});
+      dialog.style.setProperty('--glow',['#246e55','#644080','#923c61','#245981','#96602b'][n%5]);
+    }
+    bar.style.transform='scaleX('+(1-t/60)+')';
+    if(t>=nextBurst){
+      firework(w*(.08+rand()*.84),h*(.06+rand()*.3));
+      if(n===9){skip.hidden=true;firework(rand()*w,h*(.7+rand()*.3));if(t<58)cannon()}
+      nextBurst=t+(n===9?.45:.8+rand()*.45);
+    }
+    if(t>=nextRain){
+      for(let i=0;i<(n===9?12:5);i++)emit('paper',rand()*w,-14,rand()*70-35,h*.12,6,5+rand()*6);
+      nextRain=t+.055;
+    }
+    if(t>=nextBook){
+      const x=rand()*.22;
+      emit(rand()<.5?'balloon':'book',w*(rand()<.5?x:1-x),h+50,0,-h*.17,9,16+rand()*24);
+      nextBook=t+(n===9?.18:.58);
+    }
+    ctx?.clearRect(0,0,w,h);
+    particles=particles.filter(p=>p.age+dt<p.life && p.y<h+100);
+    for(const p of particles)draw(p,dt);
+    raf=requestAnimationFrame(frame);
+  }
+  raf=requestAnimationFrame(frame);
 }
